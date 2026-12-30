@@ -86,22 +86,28 @@ function mine(){
   const have=Z.filter(z=>mem.first[z.n]);
   app.innerHTML=`<button data-home>← All quizzes</button><h1 tabindex="-1">My results</h1><p class="soft">Only you and the quiz host can see these.</p>${have.length?`<div class="scroll"><table><thead><tr><th>Quiz</th><th>Score</th><th>Wrong questions</th></tr></thead><tbody>${have.map(z=>{const a=mem.first[z.n],w=[...a].flatMap((p,i)=>p===z.q[i].a?[]:[i+1]);return `<tr><td>${z.n}. ${esc(z.t)}</td><td>${a.length-w.length}/${z.q.length}${a.length<z.q.length?`<br><span class="soft">${a.length} answered</span>`:''}</td><td>${w.join(', ')||'None'}</td></tr>`}).join('')}</tbody></table></div>`:'<p>You have not answered a quiz yet.</p>'}`;focus();
 }
+let HOST=null,HA=null;
+async function host(){if(!HOST){HOST=firebase.initializeApp(CFG,'host');HA=HOST.auth()}await HA.authStateReady()}
 async function results(){
   const head='<button data-home>← All quizzes</button><h1 tabindex="-1">Class results</h1>';
-  if(!RES){app.innerHTML=head+'<p role="status">Loading…</p>';
-    if(!DB){if(state==='fail')app.innerHTML=head+'<p role="status">Couldn’t reach the class database. Check your connection and reload the page.</p>';return}
-    try{RES=(await DB.collection('quiz').get()).docs.map(d=>d.data()).filter(d=>typeof d.n==='string'&&/^[A-D]+$/.test(d.a)&&by(d.q)&&d.a.length<=by(d.q).q.length)}
-    catch(e){app.innerHTML=head+'<p role="status">Only the quiz host can see everyone’s results.</p>';return}
+  const say=(t,b='')=>{if(location.hash==='#host'){app.innerHTML=`${head}<p role="status">${t}</p>${b?`<div class="acts">${b}</div>`:''}`}};
+  if(!RES){say('Loading…');
+    try{await host()}catch(e){return say('Couldn’t reach the class database. Check your connection and reload the page.')}
+    const u=HA.currentUser;
+    if(!u)return say('This page is for the quiz host. Sign in to see everyone’s scores and answers.','<button class="main" data-in>Sign in with Google</button>');
+    try{RES=(await HOST.firestore().collection('quiz').get({source:'server'})).docs.map(d=>d.data()).filter(d=>typeof d.n==='string'&&/^[A-D]+$/.test(d.a)&&by(d.q)&&d.a.length<=by(d.q).q.length)}
+    catch(e){return say(e.code==='permission-denied'?`${esc(u.email||'This account')} isn’t the quiz host’s account, so it can’t see the class results.`:'Couldn’t load the results. Check your connection and try again.','<button class="main" data-again-host>Try again</button><button class="alt" data-out>Use another account</button>')}
     if(location.hash!=='#host')return}
   const have=Z.filter(z=>RES.some(d=>d.q===z.n));
-  if(!have.length){app.innerHTML=head+'<p>Nobody has answered yet. Results appear here as people take the quizzes.</p>';return focus()}
+  const tools='<button class="alt" data-again-host>Refresh</button><button class="alt" data-out>Sign out</button>';
+  if(!have.length){say('Nobody has answered yet. Results appear here as people take the quizzes.',tools);return focus()}
   if(!have.some(z=>z.n===mem.see))mem.see=have[0].n;
   const z=by(mem.see),rows=RES.filter(d=>d.q===z.n).map(d=>{const w=[...d.a].flatMap((p,i)=>p===z.q[i].a?[]:[i+1]);return {n:d.n,c:d.a.length,got:d.a.length-w.length,w,t:d.t?.toMillis?.()||0}}).sort((a,b)=>b.got-a.got||a.t-b.t);
   const bad=z.q.map((q,i)=>({i,q,c:rows.filter(r=>r.c>i).length,b:rows.filter(r=>r.w.includes(i+1)).length})).filter(x=>x.b).sort((a,b)=>b.b/b.c-a.b/a.c||b.b-a.b).slice(0,5);
   app.innerHTML=head+`<label for="pickq">Quiz</label><select id="pickq">${have.map(x=>`<option value="${x.n}" ${x.n===z.n?'selected':''}>${x.n}. ${esc(x.t)}</option>`).join('')}</select>
   <div class="scroll"><table><thead><tr><th>Name</th><th>Score</th><th>Wrong questions</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${r.got}/${z.q.length}${r.c<z.q.length?`<br><span class="soft">${r.c} answered</span>`:''}</td><td>${r.w.join(', ')||'None'}</td></tr>`).join('')}</tbody></table></div>
   ${bad.length?`<h2>Most missed</h2>${bad.map(x=>`<div class="miss"><p><b>${x.i+1}. ${esc(x.q.s)}</b></p><p class="soft">${x.b} of ${x.c} got it wrong</p></div>`).join('')}`:''}
-  <div class="acts"><button class="alt" data-csv>Download every answer (CSV)</button></div>`;focus();
+  <div class="acts"><button class="alt" data-csv>Download every answer (CSV)</button>${tools}</div>`;focus();
 }
 app.addEventListener('change',e=>{if(e.target.id==='pickq'){mem.see=+e.target.value;save();results()}});
 function csv(){
@@ -153,6 +159,11 @@ app.addEventListener('click',async e=>{
   if('name' in d){cur=0;return askName()}
   if('results' in d){RES=null;return go('#results')}
   if('csv' in d)return csv();
+  if('againHost' in d){RES=null;return results()}
+  if('out' in d){RES=null;await HA.signOut();return results()}
+  if('in' in d){const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+    try{await HA.signInWithPopup(p);RES=null;return results()}
+    catch(e){console.warn('Host sign-in:',e.code);const st=app.querySelector('[role=status]');if(st)st.textContent=e.code==='auth/popup-blocked'?'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.':'Sign-in didn’t finish. Try again.';return}}
   if('next' in d)return quiz(cur);
   if('again' in d){delete mem.run[cur];save();return quiz(cur)}
   if('miss' in d){const r=run(cur),h=text(cur).h;mem.run[cur]={list:r.list.filter((_,i)=>!h[i]),a:[],full:false};save();return quiz(cur)}

@@ -1,8 +1,12 @@
     // Quiz answers. Add this block inside the study-career rules, next to the
-    // other "match" blocks. Each person can read and write only their own
+    // other "match" blocks. The host can read everything. Everyone else can read and write only their own
     // answers, and an answer already given can't be changed later.
     match /quiz/{id} {
       allow get: if request.auth != null && id.matches(request.auth.uid + '_q[0-9]+');
+      // The quiz host. Put the host's Google address here in the console, not in this file.
+      allow read: if request.auth != null
+        && request.auth.token.get('email', '') == 'HOST_EMAIL'
+        && request.auth.token.get('email_verified', false) == true;
       allow create, update: if request.auth != null
         && request.resource.data.keys().hasOnly(['n', 'q', 'a', 't'])
         && request.resource.data.q is int
