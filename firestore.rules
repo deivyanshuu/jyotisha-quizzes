@@ -18,3 +18,19 @@
         && request.resource.data.t == request.time
         && (resource == null || request.resource.data.a.matches(resource.data.a + '[A-D]*'));
     }
+
+    // Reported questions. Anyone taking a quiz can send one; only the host can read or remove them.
+    match /reports/{id} {
+      allow create, update: if request.auth != null
+        && id.matches(request.auth.uid + '_[0-9]+')
+        && request.resource.data.keys().hasOnly(['n', 'q', 'k', 's', 'w', 'c', 't'])
+        && request.resource.data.q is int && request.resource.data.k is int
+        && request.resource.data.n is string && request.resource.data.n.size() <= 60
+        && request.resource.data.s is string && request.resource.data.s.size() <= 300
+        && request.resource.data.w is string && request.resource.data.w.size() <= 60
+        && request.resource.data.c is string && request.resource.data.c.size() <= 500
+        && request.resource.data.t == request.time;
+      allow read, delete: if request.auth != null
+        && request.auth.token.get('email', '') == 'HOST_EMAIL'
+        && request.auth.token.get('email_verified', false) == true;
+    }
