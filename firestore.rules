@@ -1,8 +1,8 @@
     // Quiz answers. Add this block inside the study-career rules, next to the
-    // other "match" blocks. Anyone can read. Each person can write only their own
+    // other "match" blocks. Each person can read and write only their own
     // answers, and an answer already given can't be changed later.
     match /quiz/{id} {
-      allow read: if true;
+      allow get: if request.auth != null && id.matches(request.auth.uid + '_q[0-9]+');
       allow create, update: if request.auth != null
         && request.resource.data.keys().hasOnly(['n', 'q', 'a', 't'])
         && request.resource.data.q is int

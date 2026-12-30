@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jyotisha Sem 1 quizzes</title>
-<meta name="claude:search" content="A set of tap-to-answer multiple-choice quizzes on first-semester Jyotisha (Vedic astrology) topics such as grahas, rashis, nakshatras, yogas, transits and Navamsha. Pick a quiz, tap an answer, see at once whether it is right and why, then see class results or copy a spoiler-free score to share. Ivory paper look with a red accent. Also called a practice test, revision quiz or trivia page.">
+<meta name="claude:search" content="A set of tap-to-answer multiple-choice quizzes on first-semester Jyotisha (Vedic astrology) topics such as grahas, rashis, nakshatras, yogas, transits and Navamsha. Pick a quiz, tap an answer, see at once whether it is right and why, then see their own results or copy a spoiler-free score to share. Ivory paper look with a red accent. Also called a practice test, revision quiz or trivia page.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Source+Serif+4:wght@400;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fbf7ee,#1b1714);--ink:light-dark(#2a2420,#f1e9dc);--soft:light-dark(#6a5d51,#b9ab9a);--line:light-dark(#d8ccba,#463d35);--red:light-dark(#a3262a,#f08a80);--on:light-dark(#fff,#1b1714);--ok:light-dark(#2f6b3a,#8fcf98)}
@@ -59,7 +59,7 @@ const focus=()=>{const h=app.querySelector('[tabindex="-1"]');h&&h.focus({preven
 let DB=null,ME='',state='wait';
 const paint=s=>{state=s;const e=document.getElementById('sync');if(e)e.textContent=msg()};
 const waiting=()=>Object.keys(mem.first).some(n=>(mem.sent[n]||0)<mem.first[n].length);
-const msg=()=>!waiting()?(Object.keys(mem.first).length?'Your answers are saved with the class.':''):state==='fail'?'Not sent to the class yet. Your answers are safe in this browser and will be sent when you next open this page.':'Sending your answers…';
+const msg=()=>!waiting()?(Object.keys(mem.first).length?'Your answers are saved.':''):state==='fail'?'Not sent to the quiz host yet. Your answers are safe in this browser and will be sent when you next open this page.':'Sending your answers…';
 let busy=false;
 async function sync(){
   if(!DB||!ME||busy||!mem.name)return;busy=true;
@@ -71,24 +71,28 @@ async function sync(){
 }
 addEventListener('load',async()=>{
   try{firebase.initializeApp(CFG);DB=firebase.firestore();const c=await firebase.auth().signInAnonymously();ME=c.user.uid;
-    if(mem.me!==ME){mem.me=ME;mem.sent={};save()}sync();if(location.hash==='#results')results()}
-  catch(e){console.warn('No class database:',e.code||e.message);paint('fail');if(location.hash==='#results')results()}
+    if(mem.me!==ME){mem.me=ME;mem.sent={};save()}sync();if(location.hash==='#host')results()}
+  catch(e){console.warn('No class database:',e.code||e.message);paint('fail');if(location.hash==='#host')results()}
 });
 addEventListener('online',()=>sync());
 function askName(){
-  app.innerHTML=`<h1 tabindex="-1">What is your name?</h1><p>Use the name the class knows you by. Your name, score and answers are saved, and anyone with this link can see them in the class results.</p>
+  app.innerHTML=`<h1 tabindex="-1">What is your name?</h1><p>Use the name the class knows you by. Your name, score and answers are saved. Only you and the quiz host can see them.</p>
   <form id="nf"><label for="nm">Your name</label><input id="nm" maxlength="60" autocomplete="name" required value="${esc(mem.name||'')}"><div class="acts"><button class="main">${cur?'Start the quiz':'Save'}</button></div></form>`;
   focus();
 }
 app.addEventListener('submit',e=>{e.preventDefault();const v=document.getElementById('nm').value.trim().slice(0,60);if(!v)return;const ch=mem.name&&mem.name!==v;mem.name=v;if(ch)mem.sent={};save();sync();cur?quiz(cur):home()});
 let RES=null;
+function mine(){
+  const have=Z.filter(z=>mem.first[z.n]);
+  app.innerHTML=`<button data-home>← All quizzes</button><h1 tabindex="-1">My results</h1><p class="soft">Only you and the quiz host can see these.</p>${have.length?`<div class="scroll"><table><thead><tr><th>Quiz</th><th>Score</th><th>Wrong questions</th></tr></thead><tbody>${have.map(z=>{const a=mem.first[z.n],w=[...a].flatMap((p,i)=>p===z.q[i].a?[]:[i+1]);return `<tr><td>${z.n}. ${esc(z.t)}</td><td>${a.length-w.length}/${z.q.length}${a.length<z.q.length?`<br><span class="soft">${a.length} answered</span>`:''}</td><td>${w.join(', ')||'None'}</td></tr>`}).join('')}</tbody></table></div>`:'<p>You have not answered a quiz yet.</p>'}`;focus();
+}
 async function results(){
   const head='<button data-home>← All quizzes</button><h1 tabindex="-1">Class results</h1>';
   if(!RES){app.innerHTML=head+'<p role="status">Loading…</p>';
     if(!DB){if(state==='fail')app.innerHTML=head+'<p role="status">Couldn’t reach the class database. Check your connection and reload the page.</p>';return}
     try{RES=(await DB.collection('quiz').get()).docs.map(d=>d.data()).filter(d=>typeof d.n==='string'&&/^[A-D]+$/.test(d.a)&&by(d.q)&&d.a.length<=by(d.q).q.length)}
-    catch(e){app.innerHTML=head+'<p role="status">Couldn’t load the results. Reload the page to try again.</p>';return}
-    if(location.hash!=='#results')return}
+    catch(e){app.innerHTML=head+'<p role="status">Only the quiz host can see everyone’s results.</p>';return}
+    if(location.hash!=='#host')return}
   const have=Z.filter(z=>RES.some(d=>d.q===z.n));
   if(!have.length){app.innerHTML=head+'<p>Nobody has answered yet. Results appear here as people take the quizzes.</p>';return focus()}
   if(!have.some(z=>z.n===mem.see))mem.see=have[0].n;
@@ -109,7 +113,7 @@ function csv(){
 function home(){
   const li=z=>{const b=mem.best[z.n],r=mem.run[z.n],on=r&&r.a.length&&r.a.length<r.list.length;
     return `<button class="row" data-go="${z.n}"><b>${z.n}</b><span>${esc(z.t)}</span><i>${on?`At ${r.a.length+1} of ${r.list.length}`:b!=null?`Best ${b}/${z.q.length}`:`${z.q.length} questions`}</i></button>`};
-  app.innerHTML=`<h1 tabindex="-1">Jyotisha Sem 1 quizzes</h1><p>Tap an answer to see at once if it is right, and why.</p><div class="who">${mem.name?`<span>Answering as <b>${esc(mem.name)}</b></span><button data-name>Change name</button>`:""}<button data-results>Class results</button></div>
+  app.innerHTML=`<h1 tabindex="-1">Jyotisha Sem 1 quizzes</h1><p>Tap an answer to see at once if it is right, and why.</p><div class="who">${mem.name?`<span>Answering as <b>${esc(mem.name)}</b></span><button data-name>Change name</button>`:""}<button data-results>My results</button></div>
   <h2>Topic quizzes</h2>${Z.filter(z=>z.n<12).map(li).join('')}<h2>Mixed rounds</h2>${Z.filter(z=>z.n>11).map(li).join('')}
   <p class="soft" id="sync" role="status">${msg()}</p>`;
 }
@@ -134,12 +138,12 @@ function done(n){
   <p class="score">${s.got}/${s.h.length}</p><p>${r.full?'':'Second try at the ones you missed. '}${miss.length?`${miss.length} to look at again.`:'Every answer right.'}</p>
   <p class="grid" aria-label="${s.got} right, ${miss.length} wrong">${s.h.map(x=>x?'🟩':'🟥').join('')}</p>
   <div class="acts"><button class="main" data-copy>Copy my result</button>${miss.length?'<button class="alt" data-miss>Retry the ones I missed</button>':''}<button class="alt" data-again>Start again</button></div>
-  <div id="note" role="status" class="soft">The copied result shows your score and squares, not the answers.</div><p class="soft" id="sync">${msg()}</p><p class="soft">Your first try is the one saved in the class results. Later tries are practice.</p>
+  <div id="note" role="status" class="soft">The copied result shows your score and squares, not the answers.</div><p class="soft" id="sync">${msg()}</p><p class="soft">Your first try is the one that is saved. Later tries are practice.</p>
   ${miss.length?`<h2>What you missed</h2>${miss.map(i=>{const q=z.q[i];return `<div class="miss"><p><b>${esc(q.s)}</b></p><p>${q.a}. ${esc(q.o[L.indexOf(q.a)])}</p><p class="soft">${esc(q.w)}</p></div>`}).join('')}`:''}`;
   focus();
 }
 let cur=0;
-const route=()=>{const m=/^#quiz-(\d+)$/.exec(location.hash),n=m?+m[1]:0;cur=by(n)?n:0;if(location.hash==='#results')return results();if(cur)return mem.name?quiz(cur):askName();home();focus()};
+const route=()=>{const m=/^#quiz-(\d+)$/.exec(location.hash),n=m?+m[1]:0;cur=by(n)?n:0;if(location.hash==='#results')return mine();if(location.hash==='#host')return results();if(cur)return mem.name?quiz(cur):askName();home();focus()};
 const go=h=>{if(location.hash===h)route();else location.hash=h};
 app.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
